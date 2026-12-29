@@ -1,0 +1,151 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    @apply bg-canvas dark:bg-canvas-dark text-ink dark:text-white font-sans antialiased leading-normal selection:bg-accent/20 selection:text-primary dark:selection:text-accent;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  #root {
+    width: 100%;
+    min-width: 0;
+    min-height: 100vh;
+  }
+
+  img,
+  picture,
+  video,
+  canvas,
+  svg {
+    max-width: 100%;
+  }
+
+  img,
+  picture,
+  video {
+    height: auto;
+  }
+
+  input,
+  textarea,
+  select,
+  button {
+    max-width: 100%;
+  }
+
+  @media (max-width: 639px) {
+    input,
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply leading-tight tracking-tight text-primary dark:text-white font-semibold;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-accent ring-offset-2 ring-offset-white dark:ring-offset-primary;
+  }
+
+  /* Custom Clean Scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-primary/20 dark:bg-white/20 rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-primary/40 dark:bg-white/40;
+  }
+}
+
+@layer components {
+  .section-title {
+    @apply text-2xl sm:text-3xl lg:text-4xl font-extrabold text-primary dark:text-white tracking-tight;
+  }
+
+  .container-page {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+
+  .card {
+    @apply bg-white dark:bg-surface-dark rounded-2xl border border-line dark:border-line-dark shadow-card dark:shadow-card-dark transition-all duration-300;
+  }
+
+  .card-hover {
+    @apply hover:border-accent dark:hover:border-accent hover:shadow-lift dark:hover:shadow-lift-dark hover:-translate-y-1;
+  }
+
+  .glass-nav {
+    @apply bg-white/95 dark:bg-primary/95 backdrop-blur-md border-b border-line dark:border-line-dark;
+  }
+
+  .glass-card {
+    @apply bg-white dark:bg-surface-dark border border-line dark:border-line-dark;
+  }
+
+  /* Solid Brand Text Styles (No Gradients) */
+  .solid-text-primary {
+    @apply text-primary dark:text-white;
+  }
+
+  .solid-text-accent {
+    @apply text-accent;
+  }
+}
+
+@layer utilities {
+  .scrollbar-none {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
