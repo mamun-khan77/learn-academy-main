@@ -18,6 +18,7 @@ const router = Router();
 router.get(
   '/my-courses',
   authenticate,
+  authorizeRoles(Role.STUDENT),
   validateRequest(enrollmentQuerySchema),
   enrollmentsController.getMyCourses
 );
@@ -53,6 +54,7 @@ router.patch(
 router.post(
   '/',
   authenticate,
+  authorizeRoles(Role.STUDENT),
   validateRequest(createEnrollmentSchema),
   enrollmentsController.enrollInCourse
 );
@@ -64,6 +66,7 @@ router.get('/:id', authenticate, enrollmentsController.getEnrollmentById);
 router.post(
   '/:id/lessons/:lessonId/complete',
   authenticate,
+  authorizeRoles(Role.STUDENT),
   validateRequest(markLessonProgressSchema),
   enrollmentsController.markLessonProgress
 );

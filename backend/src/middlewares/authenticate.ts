@@ -1,8 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
-import { UnauthorizedError } from '../errors/AppError';
+import { ForbiddenError, UnauthorizedError } from '../errors/AppError';
 import { verifyAccessToken } from '../modules/auth/auth.utils';
 import { prisma } from '../config/database';
 import { UserStatus } from '@prisma/client';
+
+function getInstructorPermissions(permissions: unknown): string[] | undefined {
+  if (!Array.isArray(permissions)) return undefined;
+  return permissions.filter((permission): permission is string => typeof permission === 'string');
+}
 
 export async function authenticate(
   req: Request,
@@ -37,7 +42,15 @@ export async function authenticate(
     // 4. Verify user exists in database and is active
     const user = await prisma.user.findUnique({
       where: { id: payload.userId },
-      select: { id: true, email: true, role: true, status: true },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        status: true,
+        instructorProfile: {
+          select: { approvalStatus: true, isActive: true, permissions: true },
+        },
+      },
     });
 
     if (!user) {
@@ -52,12 +65,25 @@ export async function authenticate(
       throw new UnauthorizedError('Your account is currently inactive.');
     }
 
+    if (
+      user.role === 'INSTRUCTOR' &&
+      (!user.instructorProfile ||
+        user.instructorProfile.approvalStatus !== 'APPROVED' ||
+        !user.instructorProfile.isActive)
+    ) {
+      throw new ForbiddenError('Your instructor account is not approved or is inactive.');
+    }
+
     // Attach to request
     req.user = {
       id: user.id,
       email: user.email,
       role: user.role,
       status: user.status,
+      ...(user.role === 'INSTRUCTOR' &&
+        getInstructorPermissions(user.instructorProfile?.permissions) !== undefined && {
+          customPermissions: getInstructorPermissions(user.instructorProfile?.permissions),
+        }),
     };
 
     next();
@@ -98,15 +124,32 @@ export async function optionalAuthenticate(
 
     const user = await prisma.user.findUnique({
       where: { id: payload.userId },
-      select: { id: true, email: true, role: true, status: true },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        status: true,
+        instructorProfile: {
+          select: { approvalStatus: true, isActive: true, permissions: true },
+        },
+      },
     });
 
-    if (user && user.status === UserStatus.ACTIVE) {
+    if (
+      user &&
+      user.status === UserStatus.ACTIVE &&
+      (user.role !== 'INSTRUCTOR' ||
+        (user.instructorProfile?.approvalStatus === 'APPROVED' && user.instructorProfile.isActive))
+    ) {
       req.user = {
         id: user.id,
         email: user.email,
         role: user.role,
         status: user.status,
+        ...(user.role === 'INSTRUCTOR' &&
+          getInstructorPermissions(user.instructorProfile?.permissions) !== undefined && {
+            customPermissions: getInstructorPermissions(user.instructorProfile?.permissions),
+          }),
       };
     }
 

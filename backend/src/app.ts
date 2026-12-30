@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import compression from 'compression';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
+import { INSTRUCTOR_PHOTOS_DIR } from './middlewares/uploadInstructorFiles';
 import { env } from './config/env';
 import { apiV1Routes } from './routes';
 import { notFoundHandler } from './middlewares/notFoundHandler';
@@ -55,6 +56,7 @@ export function createApp(): Application {
   app.use(cookieParser());
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+  app.use('/uploads/instructor-photos', express.static(INSTRUCTOR_PHOTOS_DIR, { index: false }));
 
   // Root welcome / basic ping
   app.get('/', (_req, res) => {

@@ -94,6 +94,9 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
 
   INSTRUCTOR: [
     'course.view',
+    'course.create',
+    'course.update',
+    'course.delete',
     'enrollment.view',
   ],
 
@@ -111,6 +114,10 @@ export function hasPermission(
 ): boolean {
   if (role === Role.SUPER_ADMIN) {
     return true;
+  }
+
+  if (role === Role.INSTRUCTOR && customPermissions !== undefined) {
+    return customPermissions.includes('*') || customPermissions.includes(requiredPermission);
   }
 
   // Check custom override list first if present

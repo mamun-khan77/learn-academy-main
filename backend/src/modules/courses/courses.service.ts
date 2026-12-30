@@ -11,9 +11,12 @@ import {
   CourseQueryInput,
   CreateBatchInput,
   CreateCourseInput,
+  CreateCourseModuleInput,
   CreateLessonInput,
+  CreateLessonMaterialInput,
   UpdateBatchInput,
   UpdateCourseInput,
+  UpdateCourseModuleInput,
   UpdateLessonInput,
 } from './courses.validator';
 
@@ -22,7 +25,7 @@ export class CoursesService {
    * Get paginated courses with database-level search, filtering, and sorting.
    * By default (public), strictly restricts to PUBLISHED courses.
    */
-  public async getCourses(query: CourseQueryInput, isPublic = true) {
+  public async getCourses(query: CourseQueryInput, isPublic = true, user?: AuthUser) {
     const {
       search,
       categoryId,
@@ -43,12 +46,22 @@ export class CoursesService {
     const skip = (pageNumber - 1) * limitNumber;
 
     // Database WHERE clause construction
+    let managedInstructorId = instructorId;
+    if (!isPublic && user?.role === Role.INSTRUCTOR) {
+      const profile = await prisma.instructor.findUnique({
+        where: { userId: user.id },
+        select: { id: true },
+      });
+      if (!profile) throw new ForbiddenError('Instructor profile not found.');
+      managedInstructorId = profile.id;
+    }
+
     const where: Prisma.CourseWhereInput = {
       ...(isPublic && { status: CourseStatus.PUBLISHED }),
       ...(categoryId && { categoryId }),
       ...(difficulty && { difficulty }),
       ...(courseType && { courseType }),
-      ...(instructorId && { instructorId }),
+      ...(managedInstructorId && { instructorId: managedInstructorId }),
       ...(isFeatured !== undefined && { isFeatured }),
       ...(isPopular !== undefined && { isPopular }),
       ...(minPrice !== undefined || maxPrice !== undefined
@@ -185,9 +198,14 @@ export class CoursesService {
     if (user.role === Role.INSTRUCTOR) {
       const instructorProfile = await prisma.instructor.findUnique({
         where: { userId: user.id },
+        select: { id: true, approvalStatus: true, isActive: true },
       });
-      if (!instructorProfile) {
-        throw new BadRequestError('Instructor profile not found for this user account.');
+      if (
+        !instructorProfile ||
+        instructorProfile.approvalStatus !== 'APPROVED' ||
+        !instructorProfile.isActive
+      ) {
+        throw new ForbiddenError('An approved instructor profile is required to create courses.');
       }
       finalInstructorId = instructorProfile.id;
     }
@@ -249,6 +267,7 @@ export class CoursesService {
       where: { id },
       data: {
         ...input,
+        ...(user.role === Role.INSTRUCTOR && { instructorId: course.instructorId }),
         discountPercentage,
         ...(input.offerEndsAt !== undefined && {
           offerEndsAt: input.offerEndsAt ? new Date(input.offerEndsAt) : null,
@@ -346,6 +365,8 @@ export class CoursesService {
         endDate: input.endDate ? new Date(input.endDate) : null,
         classSchedule: input.classSchedule,
         classTime: input.classTime,
+        liveMeetingUrl: input.liveMeetingUrl,
+        recordingUrl: input.recordingUrl,
         totalSeats: input.totalSeats,
         availableSeats: input.availableSeats,
       },
@@ -359,11 +380,15 @@ export class CoursesService {
     });
     if (!course) throw new NotFoundError('Course not found.');
     this.verifyCourseOwnership(course, user);
+    const batch = await prisma.batch.findFirst({ where: { id: batchId, courseId } });
+    if (!batch) throw new NotFoundError('Batch not found in this course.');
 
     return prisma.batch.update({
       where: { id: batchId },
       data: {
         ...input,
+        ...(input.liveMeetingUrl !== undefined && { liveMeetingUrl: input.liveMeetingUrl }),
+        ...(input.recordingUrl !== undefined && { recordingUrl: input.recordingUrl }),
         ...(input.startDate !== undefined && {
           startDate: input.startDate ? new Date(input.startDate) : null,
         }),
@@ -382,6 +407,8 @@ export class CoursesService {
     if (!course) throw new NotFoundError('Course not found.');
     this.verifyCourseOwnership(course, user);
 
+    const batch = await prisma.batch.findFirst({ where: { id: batchId, courseId } });
+    if (!batch) throw new NotFoundError('Batch not found in this course.');
     await prisma.batch.delete({ where: { id: batchId } });
     return { message: 'Batch removed successfully.' };
   }
@@ -396,10 +423,18 @@ export class CoursesService {
     });
     if (!course) throw new NotFoundError('Course not found.');
     this.verifyCourseOwnership(course, user);
+    if (input.moduleId) {
+      const courseModule = await prisma.courseModule.findFirst({
+        where: { id: input.moduleId, courseId },
+        select: { id: true },
+      });
+      if (!courseModule) throw new BadRequestError('The selected module does not belong to this course.');
+    }
 
     const lesson = await prisma.lesson.create({
       data: {
         courseId,
+        moduleId: input.moduleId ?? null,
         title: input.title,
         titleBn: input.titleBn,
         description: input.description,
@@ -427,10 +462,19 @@ export class CoursesService {
     });
     if (!course) throw new NotFoundError('Course not found.');
     this.verifyCourseOwnership(course, user);
+    const lesson = await prisma.lesson.findFirst({ where: { id: lessonId, courseId } });
+    if (!lesson) throw new NotFoundError('Lesson not found in this course.');
+    if (input.moduleId) {
+      const courseModule = await prisma.courseModule.findFirst({
+        where: { id: input.moduleId, courseId },
+        select: { id: true },
+      });
+      if (!courseModule) throw new BadRequestError('The selected module does not belong to this course.');
+    }
 
     return prisma.lesson.update({
       where: { id: lessonId },
-      data: input,
+      data: { ...input, ...(input.moduleId !== undefined && { moduleId: input.moduleId }) },
     });
   }
 
@@ -441,6 +485,8 @@ export class CoursesService {
     });
     if (!course) throw new NotFoundError('Course not found.');
     this.verifyCourseOwnership(course, user);
+    const lesson = await prisma.lesson.findFirst({ where: { id: lessonId, courseId }, select: { id: true } });
+    if (!lesson) throw new NotFoundError('Lesson not found in this course.');
 
     await prisma.lesson.delete({ where: { id: lessonId } });
 
@@ -450,6 +496,97 @@ export class CoursesService {
     });
 
     return { message: 'Lesson removed successfully.' };
+  }
+
+  public async createModule(courseId: string, input: CreateCourseModuleInput, user: AuthUser) {
+    const course = await prisma.course.findUnique({ where: { id: courseId }, include: { instructor: true } });
+    if (!course) throw new NotFoundError('Course not found.');
+    this.verifyCourseOwnership(course, user);
+    return prisma.courseModule.create({ data: { ...input, courseId } });
+  }
+
+  public async updateModule(
+    courseId: string,
+    moduleId: string,
+    input: UpdateCourseModuleInput,
+    user: AuthUser
+  ) {
+    const course = await prisma.course.findUnique({ where: { id: courseId }, include: { instructor: true } });
+    if (!course) throw new NotFoundError('Course not found.');
+    this.verifyCourseOwnership(course, user);
+    const module = await prisma.courseModule.findFirst({ where: { id: moduleId, courseId } });
+    if (!module) throw new NotFoundError('Module not found in this course.');
+    return prisma.courseModule.update({ where: { id: moduleId }, data: input });
+  }
+
+  public async deleteModule(courseId: string, moduleId: string, user: AuthUser) {
+    const course = await prisma.course.findUnique({ where: { id: courseId }, include: { instructor: true } });
+    if (!course) throw new NotFoundError('Course not found.');
+    this.verifyCourseOwnership(course, user);
+    const module = await prisma.courseModule.findFirst({ where: { id: moduleId, courseId } });
+    if (!module) throw new NotFoundError('Module not found in this course.');
+    await prisma.courseModule.delete({ where: { id: moduleId } });
+    return { message: 'Module deleted successfully.' };
+  }
+
+  public async createLessonMaterial(
+    courseId: string,
+    lessonId: string,
+    input: CreateLessonMaterialInput,
+    fileUrl: string,
+    user: AuthUser
+  ) {
+    const course = await prisma.course.findUnique({ where: { id: courseId }, include: { instructor: true } });
+    if (!course) throw new NotFoundError('Course not found.');
+    this.verifyCourseOwnership(course, user);
+    const lesson = await prisma.lesson.findFirst({ where: { id: lessonId, courseId } });
+    if (!lesson) throw new NotFoundError('Lesson not found in this course.');
+    return prisma.lessonMaterial.create({ data: { ...input, fileUrl, lessonId } });
+  }
+
+  public async deleteLessonMaterial(
+    courseId: string,
+    lessonId: string,
+    materialId: string,
+    user: AuthUser
+  ) {
+    const course = await prisma.course.findUnique({ where: { id: courseId }, include: { instructor: true } });
+    if (!course) throw new NotFoundError('Course not found.');
+    this.verifyCourseOwnership(course, user);
+    const material = await prisma.lessonMaterial.findFirst({
+      where: { id: materialId, lessonId, lesson: { courseId } },
+      select: { id: true },
+    });
+    if (!material) throw new NotFoundError('Learning material not found in this lesson.');
+    await prisma.lessonMaterial.delete({ where: { id: materialId } });
+    return { message: 'Learning material deleted successfully.' };
+  }
+
+  public async getLessonMaterialFile(
+    courseId: string,
+    lessonId: string,
+    materialId: string,
+    user: AuthUser
+  ) {
+    const material = await prisma.lessonMaterial.findFirst({
+      where: { id: materialId, lessonId, lesson: { courseId } },
+      include: { lesson: { include: { course: { include: { instructor: true } } } } },
+    });
+    if (!material) throw new NotFoundError('Learning material not found.');
+
+    if (user.role === Role.INSTRUCTOR) {
+      this.verifyCourseOwnership(material.lesson.course, user);
+    } else if (user.role === Role.STUDENT) {
+      const enrollment = await prisma.enrollment.findFirst({
+        where: { studentId: user.id, courseId, enrollmentStatus: 'ACTIVE' },
+        select: { id: true },
+      });
+      if (!enrollment) throw new ForbiddenError('Active course enrollment is required to download this material.');
+    } else if (user.role !== Role.ADMIN && user.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenError('You do not have access to this learning material.');
+    }
+
+    return material;
   }
 
   /**

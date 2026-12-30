@@ -79,6 +79,11 @@ export class AuthService {
   public async login(input: LoginInput, roleConstraint?: Role[]): Promise<AuthResponse> {
     const user = await prisma.user.findUnique({
       where: { email: input.email },
+      include: {
+        instructorProfile: {
+          select: { approvalStatus: true, isActive: true },
+        },
+      },
     });
 
     if (!user) {
@@ -88,6 +93,21 @@ export class AuthService {
     const isPasswordValid = await bcrypt.compare(input.password, user.passwordHash);
     if (!isPasswordValid) {
       throw new UnauthorizedError('Invalid email or password.');
+    }
+
+    if (user.role === Role.INSTRUCTOR && roleConstraint?.includes(Role.INSTRUCTOR)) {
+      if (!user.instructorProfile) {
+        throw new ForbiddenError('Instructor profile is not available. Please contact an administrator.');
+      }
+      if (user.instructorProfile.approvalStatus === 'PENDING') {
+        throw new ForbiddenError('Your instructor application is awaiting administrator approval.');
+      }
+      if (user.instructorProfile.approvalStatus === 'REJECTED') {
+        throw new ForbiddenError('Your instructor application was not approved. Please contact support.');
+      }
+      if (!user.instructorProfile.isActive) {
+        throw new ForbiddenError('Your instructor account is currently inactive.');
+      }
     }
 
     if (user.status === UserStatus.SUSPENDED) {

@@ -312,6 +312,13 @@ export class EnrollmentsService {
                 order: true,
                 isFree: true,
                 isPublished: true,
+                moduleId: true,
+                module: {
+                  select: { id: true, title: true, order: true },
+                },
+                materials: {
+                  select: { id: true, title: true, mediaType: true, createdAt: true },
+                },
               },
             },
           },

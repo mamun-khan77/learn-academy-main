@@ -59,6 +59,8 @@ export const createBatchSchema = z.object({
   endDate: z.string().datetime().optional(),
   classSchedule: z.string().trim().optional(),
   classTime: z.string().trim().optional(),
+  liveMeetingUrl: z.string().url().optional().nullable(),
+  recordingUrl: z.string().url().optional().nullable(),
   totalSeats: z.coerce.number().int().min(1).default(30),
   availableSeats: z.coerce.number().int().min(0).default(30),
 });
@@ -74,9 +76,23 @@ export const createLessonSchema = z.object({
   order: z.coerce.number().int().min(1).default(1),
   isFree: z.boolean().default(false),
   isPublished: z.boolean().default(true),
+  moduleId: z.string().uuid().optional().nullable(),
 });
 
 export const updateLessonSchema = createLessonSchema.partial();
+
+export const createCourseModuleSchema = z.object({
+  title: z.string().trim().min(2).max(200),
+  description: z.string().trim().max(5000).optional().nullable(),
+  order: z.coerce.number().int().min(1),
+});
+
+export const updateCourseModuleSchema = createCourseModuleSchema.partial();
+
+export const createLessonMaterialSchema = z.object({
+  title: z.string().trim().min(2).max(200),
+  mediaType: z.enum(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']),
+});
 
 export type CourseQueryInput = z.infer<typeof courseQuerySchema>;
 export type CreateCourseInput = z.infer<typeof createCourseSchema>;
@@ -85,4 +101,7 @@ export type CreateBatchInput = z.infer<typeof createBatchSchema>;
 export type UpdateBatchInput = z.infer<typeof updateBatchSchema>;
 export type CreateLessonInput = z.infer<typeof createLessonSchema>;
 export type UpdateLessonInput = z.infer<typeof updateLessonSchema>;
+export type CreateCourseModuleInput = z.infer<typeof createCourseModuleSchema>;
+export type UpdateCourseModuleInput = z.infer<typeof updateCourseModuleSchema>;
+export type CreateLessonMaterialInput = z.infer<typeof createLessonMaterialSchema>;
 
