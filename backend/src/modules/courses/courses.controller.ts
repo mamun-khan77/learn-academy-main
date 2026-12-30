@@ -144,8 +144,9 @@ export class CoursesController {
     } catch (err) {
       next(err);
     }
+  }
 
-    public async createModule(req: Request, res: Response, next: NextFunction): Promise<void> {
+  public async createModule(req: Request, res: Response, next: NextFunction): Promise<void> {
       try {
         const module = await coursesService.createModule(req.params.courseId, req.body, req.user!);
         sendSuccess(res, module, 'Course module created successfully.', HttpStatus.CREATED);
